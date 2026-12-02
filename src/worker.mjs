@@ -112,7 +112,7 @@ async function list() {
       const last = latest && await runInfo(id,latest,running)
       const outcome = last?.status || (signal ? `Signal ${signal}` : exit === undefined ? 'Waiting' : exit === '0' ? 'Succeeded' : `Exit ${exit}`)
       const failed = !running && (/^(Failed|Interrupted|Exit |Signal )/.test(outcome))
-      rows.push({ id, script, python, recorded, cadence, time, paused, loaded: !!text, failed,
+      rows.push({ id, script, python, recorded, cadence, time, paused, loaded: !!text, failed, lastResult:outcome,
         result: paused ? 'Paused' : !text ? 'Not loaded' : running ? 'Running' : outcome })
     }
   }
@@ -203,5 +203,15 @@ export default function activate(orca) {
       const {stdout} = await exec('/usr/bin/osascript', ['-e', 'POSIX path of (choose file with prompt "Choose a Python script")'])
       return stdout.trimEnd()
     } catch (e) { if (e.stderr?.includes('(-128)')) return ''; throw e }
+  })
+  orca.panels.handle('pickMany', async () => {
+    const picker = `const app = Application.currentApplication();
+      app.includeStandardAdditions = true;
+      const files = app.chooseFile({withPrompt:"Choose Python scripts to schedule",multipleSelectionsAllowed:true});
+      JSON.stringify(files.map(file => file.toString()));`
+    try {
+      const {stdout} = await exec('/usr/bin/osascript',['-l','JavaScript','-e',picker])
+      return JSON.parse(stdout)
+    } catch (e) { if (/User canceled|\(-128\)/i.test(e.stderr)) return []; throw e }
   })
 }

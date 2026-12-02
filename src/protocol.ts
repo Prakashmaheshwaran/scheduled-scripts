@@ -1,5 +1,5 @@
 export type Schedule = {cadence: string; time: string}
-export type Job = Schedule & {id: string; script: string; python: string; recorded: boolean; failed: boolean; paused: boolean; loaded: boolean; result: string}
+export type Job = Schedule & {id: string; script: string; python: string; recorded: boolean; failed: boolean; paused: boolean; loaded: boolean; result: string; lastResult?:string}
 export type Run = {key:string; started:number; duration:number|null; code:number|null; status:string}
 declare module 'orca' {
   interface PluginRequests {
@@ -9,5 +9,6 @@ declare module 'orca' {
     history: {input: {id:string}; output: Run[]}
     logs: {input: {id: string; key?:string}; output: string}
     pick: {output: string}
+    pickMany: {output: string[]}
   }
 }

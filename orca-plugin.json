@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Schedule Python scripts on macOS, inspect their output, and manage user LaunchAgents from the sidebar.",
   "engines": {
     "orca": ">=1.4.246"
