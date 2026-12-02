@@ -2,18 +2,19 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.7.1",
-  "description": "Schedule Python scripts by Orca project and bot on macOS. Bulk add scripts, choose virtual environments, and inspect run history.",
+  "version": "0.7.2",
+  "description": "Schedule Python scripts on macOS by Orca project and bot. Switch scopes, bulk add jobs, and inspect status and output for individual runs.",
   "repository": "https://github.com/Prakashmaheshwaran/scheduled-scripts",
   "homepage": "https://github.com/Prakashmaheshwaran/scheduled-scripts#readme",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/overview.png",
-    "alt": "Scheduled Scripts overview with a daily report and a paused archive job."
+    "alt": "Scheduled Scripts sidebar with current-project and all-schedules shortcuts and two example scripts."
   },
   "screenshots": [
-    {"path":"assets/overview.png","alt":"Schedule overview showing search, sort, status and next run for example Python scripts.","caption":"All schedules • illustrated panel preview with example data"},
-    {"path":"assets/failure.png","alt":"A failed check_feed.py example with its schedule and Manage control.","caption":"Failed job • illustrated panel preview with example data"}
+    {"path":"assets/overview.png","alt":"Scoped schedule list showing a failed feed check and a running sales report.","caption":"Switch between your current project and bot and all schedules. Illustrated preview."},
+    {"path":"assets/setup.png","alt":"Daily schedule form with local time and the interpreter and tags summary.","caption":"Choose a file and a time; adjust the Python environment when needed. Illustrated preview."},
+    {"path":"assets/failure.png","alt":"Script details with one failed run, one successful run, and output controls.","caption":"Inspect status, duration, exit code and output for a specific run. Illustrated preview."}
   ],
   "engines": {
     "orca": ">=1.4.247"
