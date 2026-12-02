@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 const exec = promisify(execFile)
 const agents = join(homedir(), 'Library', 'LaunchAgents')
@@ -15,6 +15,54 @@ const domain = () => `gui/${process.getuid()}`
 const ctl = (...args) => exec('/bin/launchctl', args)
 const plist = (id, paused) => join(paused ? privateDir : agents, `${prefix}${id}.plist`)
 const logPath = id => join(privateDir, `${id}.log`)
+const historyDir = id => join(privateDir, 'history', id)
+const validRun = /^[0-9]{10,}-[A-Za-z0-9]{8}$/
+// Embed the recorder in the LaunchAgent so runs never depend on Orca's install path.
+// All user-controlled values are positional arguments, never shell source.
+const recorder = `umask 077
+start=$(/bin/date +%s)
+run=$(/usr/bin/mktemp -d "$1/$start-XXXXXXXX") || exit 1
+(
+  cd "$(/usr/bin/dirname "$3")" || exit 1
+  "$2" "$3"
+) >"$run/output" 2>&1
+code=$?
+printf '%s %s\\n' "$(/bin/date +%s)" "$code" >"$run/result.tmp" && /bin/mv "$run/result.tmp" "$run/result"
+exit "$code"`
+
+async function runIds(id) {
+  const keys = (await names(historyDir(id))).filter(name => validRun.test(name)).sort().reverse()
+  // A manual retry can start in the same second as the previous run.
+  for (let start = 0; start < keys.length;) {
+    let end = start + 1
+    while (end < keys.length && keys[end].split('-')[0] === keys[start].split('-')[0]) end++
+    if (end-start > 1) {
+      const group = await Promise.all(keys.slice(start,end).map(async key => ({
+        key, time:(await stat(join(historyDir(id),key))).birthtimeMs
+      })))
+      keys.splice(start,group.length,...group.sort((a,b) => b.time-a.time).map(item => item.key))
+    }
+    start = end
+  }
+  return keys
+}
+async function runInfo(id, key, running) {
+  const started = Number(key.split('-')[0])
+  try {
+    const text = await readFile(join(historyDir(id),key,'result'), 'utf8')
+    const [ended, code] = text.trim().split(' ').map(Number)
+    return {key, started, duration: Math.max(0,ended-started), code, status: code ? 'Failed' : 'Succeeded'}
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e
+    return {key, started, duration:null, code:null, status:running ? 'Running' : 'Interrupted'}
+  }
+}
+async function history({id}) {
+  if (!validId.test(id)) throw Error('Invalid schedule ID.')
+  const keys = await runIds(id)
+  const running = /^\s*state = running$/m.test(await status(id))
+  return Promise.all(keys.slice(0,50).map((key,i) => runInfo(id,key,i===0 && running)))
+}
 
 export function calendar(cadence, time) {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('Enter a time as HH:MM (24-hour clock).')
@@ -57,28 +105,54 @@ async function list() {
       const signal = text.match(/^\s*last terminating signal = (.+)/m)?.[1]
       const cadence = Array.isArray(spec) ? 'weekdays' : clock.Hour === undefined ? 'hourly' : 'daily'
       const time = [clock.Hour ?? 0, clock.Minute].map(n => String(n).padStart(2, '0')).join(':')
-      rows.push({ id, script: job.ProgramArguments[1], cadence, time, paused, loaded: !!text,
-        result: paused ? 'Paused' : !text ? 'Not loaded' : running ? 'Running' : signal ? `Signal ${signal}` : exit === undefined ? 'Waiting' : exit === '0' ? 'Succeeded' : `Exit ${exit}` })
+      const args = job.ProgramArguments
+      const recorded = args[0] === '/bin/sh' && args[3] === 'scheduled-scripts'
+      const [python, script] = recorded ? args.slice(5) : args
+      const [latest] = await runIds(id)
+      const last = latest && await runInfo(id,latest,running)
+      const outcome = last?.status || (signal ? `Signal ${signal}` : exit === undefined ? 'Waiting' : exit === '0' ? 'Succeeded' : `Exit ${exit}`)
+      const failed = !running && (/^(Failed|Interrupted|Exit |Signal )/.test(outcome))
+      rows.push({ id, script, python, recorded, cadence, time, paused, loaded: !!text, failed,
+        result: paused ? 'Paused' : !text ? 'Not loaded' : running ? 'Running' : outcome })
     }
   }
   return rows.sort((a,b) => a.script.localeCompare(b.script))
 }
-async function create({ script, python, cadence, time }) {
+async function save({ id, script, python, cadence, time }) {
+  let existing
+  if (id !== undefined) {
+    if (!validId.test(id)) throw Error('Invalid schedule ID.')
+    existing = (await list()).find(row => row.id === id)
+    if (!existing) throw Error('Schedule no longer exists.')
+    if (existing.result === 'Running') throw Error('Wait until this run finishes before editing.')
+  } else id = randomUUID()
   const interval = calendar(cadence, time)
   for (const path of [script, python]) {
     if (!isAbsolute(path) || /[\x00-\x1f]/.test(path) || !(await stat(path)).isFile()) throw Error('Choose absolute paths to existing files.')
   }
   await access(script, constants.R_OK)
   await access(python, constants.X_OK)
-  const id = randomUUID()
-  await mkdir(privateDir, { recursive: true, mode: 0o700 })
+  await mkdir(historyDir(id), { recursive: true, mode: 0o700 })
   await mkdir(agents, { recursive: true, mode: 0o700 })
-  const data = { Label: prefix + id, ProgramArguments: [python, script], WorkingDirectory: dirname(script),
+  const data = { Label: prefix + id, ProgramArguments: ['/bin/sh','-c',recorder,'scheduled-scripts',historyDir(id),python,script],
     StartCalendarInterval: interval, StandardOutPath: logPath(id), StandardErrorPath: logPath(id) }
-  const path = plist(id, false)
-  await writeFile(plist(id, true), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">${xml(data)}</plist>`, { flag: 'wx', mode: 0o600 })
-  await rename(plist(id, true), path)
-  try { await ctl('bootstrap', domain(), path) } catch (e) { await rename(path, plist(id,true)); throw e }
+  const path = plist(id, existing?.paused)
+  const previous = existing && await readFile(path)
+  const temp = `${path}.${randomUUID()}.tmp`
+  await writeFile(temp, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">${xml(data)}</plist>`, { flag:'wx', mode:0o600 })
+  let stopped = false
+  let replaced = false
+  try {
+    if (existing?.loaded) { await ctl('bootout', `${domain()}/${prefix}${id}`); stopped = true }
+    await rename(temp,path)
+    replaced = true
+    if (!existing?.paused) await ctl('bootstrap',domain(),path)
+  } catch (e) {
+    if (replaced && previous) { await writeFile(temp,previous,{mode:0o600}); await rename(temp,path) }
+    if (replaced && !previous) await unlink(path)
+    if (stopped) await ctl('bootstrap',domain(),path)
+    throw e
+  } finally { await rm(temp,{force:true}) }
 }
 async function change({id, action}) {
   if (!validId.test(id)) throw Error('Invalid schedule ID.')
@@ -96,16 +170,18 @@ async function change({id, action}) {
     if (action === 'remove') {
       await unlink(plist(id,job.paused))
       try { await unlink(logPath(id)) } catch (e) { if (e.code !== 'ENOENT') throw e }
+      await rm(historyDir(id),{recursive:true,force:true})
     } else if (!job.paused) await rename(plist(id,false), plist(id,true))
     return
   }
   throw Error('Refresh the list and try again.')
 }
-async function logs({id}) {
+async function logs({id,key}) {
   if (!validId.test(id)) throw Error('Invalid schedule ID.')
+  if (key !== undefined && !validRun.test(key)) throw Error('Invalid run ID.')
   let file
   try {
-    file = await open(logPath(id))
+    file = await open(key ? join(historyDir(id),key,'output') : logPath(id))
     const {size} = await file.stat()
     const buffer = Buffer.alloc(Math.min(size, 8192))
     const {bytesRead} = await file.read(buffer, 0, buffer.length, size-buffer.length)
@@ -115,7 +191,7 @@ async function logs({id}) {
 }
 export default function activate(orca) {
   let pending = Promise.resolve()
-  for (const [name, fn] of Object.entries({list, create, change, logs})) {
+  for (const [name, fn] of Object.entries({list, create:save, change, logs, history})) {
     orca.panels.handle(name, input => {
       const result = pending.then(() => fn(input))
       pending = result.catch(() => {})
