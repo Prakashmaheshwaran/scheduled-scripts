@@ -2,6 +2,24 @@ import {assert, mockHost, mount, test} from 'orca/testing'
 import * as panel from './panel'
 const emptyContext = () => ({workspaceId:'',projectId:'',botId:'',projects:[],bots:[]})
 
+test('identifies active work separately from completed run outcomes', async () => {
+  const job = {id:'live',script:'/example/live.py',python:'/usr/bin/python3',cadence:'hourly',
+    time:'00:15',recorded:true,paused:false,loaded:true,failed:false,result:'Running'}
+  const view = await mount(panel,{host:mockHost({requests:{
+    scope:emptyContext,list:()=>[job],history:()=>[
+      {key:'current',started:1700000090,duration:null,code:null,status:'Running'},
+      {key:'previous',started:1700000000,duration:1,code:0,status:'Succeeded'}
+    ]
+  }})})
+  try {
+    await view.press({type:'ListItem'})
+    assert.ok(view.find({text:'🟢 Running'}))
+    await view.press({text:'Run history'})
+    assert.ok(view.find({text:'✅ Succeeded'}))
+    assert.equal(view.find({text:'Remove'}),null)
+  } finally { await view.unmount() }
+})
+
 test('edits the existing failed schedule and preserves its identifier', async () => {
   const job = {id:'example', script:'/example/report.py', python:'/example/bin/python',
     cadence:'daily', time:'09:00', paused:false, loaded:true, failed:true, recorded:true, result:'Failed'}
@@ -20,6 +38,7 @@ test('edits the existing failed schedule and preserves its identifier', async ()
   await view.select({label:'Show schedules'},'failed')
   await view.press({type:'ListItem'})
   await view.press({text:'Run history'})
+  assert.ok(view.find({text:'🔴 Failed'}))
   await view.press({text:'View output'})
   await view.press({text:'Edit'})
   await view.press({text:'Save schedule'})
@@ -46,6 +65,7 @@ test('reviews fifteen files before enabling and retries only the failed file', a
   const view = await mount(panel,{host})
   await view.press({text:'Bulk add'})
   assert.deepEqual(saved,[])
+  await view.press({text:'Interpreter and tags'})
   await view.type({label:'Python interpreter'},'/example/bin/python',{replace:true})
   await view.press({text:'Enable 15 schedules'})
   assert.deepEqual(saved,paths.slice(0,14))
@@ -67,6 +87,7 @@ test('duplicates settings without reusing the original job ID', async () => {
   await view.type({label:'Find a script'},'TASK')
   await view.select({label:'Show schedules'},'paused')
   await view.press({type:'ListItem'})
+  await view.press({text:'More'})
   await view.press({text:'Duplicate'})
   assert.equal(copy,undefined)
   await view.press({text:'Save schedule'})
