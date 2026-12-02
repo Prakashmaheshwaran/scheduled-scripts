@@ -1,4 +1,4 @@
-import {atom, Badge, Button, Card, Code, EmptyState, Heading, Input, plugin, read, Row, Select, set, Stack, Text} from 'orca'
+import {atom, Badge, Button, Card, Code, EmptyState, Heading, IconButton, Input, plugin, read, Row, Select, set, Stack, Text} from 'orca'
 import type {Choice, Context, Job, Run} from './protocol'
 import type {PanelContext} from 'orca'
 
@@ -36,6 +36,7 @@ const busy = atom(false)
 const adding = atom(false)
 const editing = atom('')
 const filter = atom('all')
+const filtersOpen = atom(false)
 const search = atom('')
 const sort = atom('next')
 const selected = atom('')
@@ -147,24 +148,44 @@ export default function Panel() {
     || filename(a).localeCompare(filename(b)) || a.script.localeCompare(b.script))
   const locked = read(busy)
   const batch = read(drafts)
+  const labelFor = (items:{value:string;label:string}[], id?:string) => items.find(item=>item.value===id)?.label
+  const scopeLabel = [labelFor(projects,read(project)),labelFor(bots,read(bot))].filter(Boolean).join(' · ') || 'All schedules'
+  const narrowed = Boolean(read(project) || read(bot) || query || read(filter)!=='all')
+  function clearFilters() {
+    selectScope('','',false)
+    set(search,'')
+    set(filter,'all')
+  }
   return <Stack gap="md">
-    <Row justify="between"><Heading>Scheduled Scripts</Heading><Badge>{scoped.length}</Badge></Row>
-    <Select label="Project scope" value={read(project) || noTag} options={projects} disabled={locked || read(adding)} onChange={id=>selectScope(id===noTag ? '' : id,'')}/>
-    <Select label="Bot scope" value={read(bot) || noTag} options={bots} disabled={locked || read(adding)} onChange={id=>selectScope(read(project),id===noTag ? '' : id)}/>
-    <Button disabled={locked || read(adding)} onPress={() => {selectScope('','',false);set(search,'');set(filter,'all')}}>Show all schedules</Button>
-    <Row><Button disabled={locked} onPress={() => read(adding) ? set(adding,false) : openForm()}>{read(adding) ? 'Close form' : 'New schedule'}</Button>
-      {!read(adding) && <Button disabled={locked} onPress={() => perform(pickBatch)}>Bulk add</Button>}
-      <Button disabled={locked} onPress={() => perform(refresh)}>Refresh</Button></Row>
+    <Row justify="between"><Heading>Scheduled Scripts</Heading>
+      {read(adding) ? <Button variant="ghost" disabled={locked} onPress={()=>set(adding,false)}>Cancel</Button> :
+        <IconButton label="Refresh schedules" icon="refresh" variant="ghost" disabled={locked} onPress={() => perform(refresh)}/>}</Row>
+    {!read(adding) && <Stack gap="sm">
+      <Row gap="xs" wrap><Button icon="add" variant="solid" tone="accent" disabled={locked} onPress={()=>openForm()}>New schedule</Button>
+        <Button variant="ghost" disabled={locked} onPress={() => perform(pickBatch)}>Bulk add</Button>
+        <Button icon="filter" variant="ghost" onPress={()=>set(filtersOpen,!read(filtersOpen))}>{read(filtersOpen) ? 'Hide filters' : 'Filters'}</Button></Row>
+      <Row gap="xs" wrap><Text weight="semibold">{scopeLabel}</Text><Badge>{visible.length}</Badge>
+        {read(filter)!=='all' && <Text muted>{read(filter)}</Text>}
+        {query && <Text muted>“{read(search)}”</Text>}
+        {narrowed && <Button size="sm" variant="ghost" onPress={clearFilters}>Show all schedules</Button>}</Row>
+      {read(filtersOpen) && <Card><Stack gap="sm">
+        <Input type="search" label="Find a script" labelHidden placeholder="Search name or path" value={read(search)} onChange={v=>set(search,v)}/>
+        <Select label="Project scope" value={read(project) || noTag} options={projects} onChange={id=>selectScope(id===noTag ? '' : id,'')}/>
+        <Select label="Bot scope" value={read(bot) || noTag} options={bots} onChange={id=>selectScope(read(project),id===noTag ? '' : id)}/>
+        <Select label="Show schedules" value={read(filter)} options={[{value:'all',label:'All statuses'},{value:'failed',label:`Failed (${scoped.filter(job => job.failed).length})`},{value:'running',label:'Running'},{value:'paused',label:'Paused'}]} onChange={v=>set(filter,v)}/>
+        <Select label="Sort by" value={read(sort)} options={[{value:'next',label:'Next run'},{value:'name',label:'Script name'}]} onChange={v=>set(sort,v)}/>
+      </Stack></Card>}
+    </Stack>}
     {read(notice) && <Text>{read(notice)}</Text>}
     {read(error) && <Card title="Action failed"><Text>{read(error)}</Text></Card>}
     {read(adding) && <Card title={batch.length ? 'Review batch' : read(editing) ? 'Edit schedule' : 'New schedule'}><Stack>
-      <Select label="Project tag" value={read(draftProject) || noTag} options={[{value:noTag,label:'No project'},...projects.slice(1)]} onChange={id=>set(draftProject,id===noTag ? '' : id)}/>
-      <Select label="Bot tag" value={read(draftBot) || noTag} options={[{value:noTag,label:'No bot'},...bots.slice(1)]} onChange={id=>set(draftBot,id===noTag ? '' : id)}/>
       {!batch.length && <Stack><Input label="Python script" placeholder="Absolute path to .py file" value={read(script)} onChange={v => set(script,v)}/>
       <Button onPress={() => perform(async () => { const path = await plugin.request('pick'); if (path) set(script,path) })}>Browse files</Button></Stack>}
       <Input label="Python interpreter" value={read(python)} onChange={v => set(python,v)}/>
       <Select label="Repeat" value={read(cadence)} options={options} onChange={v => set(cadence,v)}/>
       <Input label={read(cadence) === 'hourly' ? 'Time (HH:MM; minute used each hour)' : 'Local time (HH:MM)'} value={read(time)} onChange={v => set(time,v)}/>
+      <Select label="Project tag" value={read(draftProject) || noTag} options={[{value:noTag,label:'No project'},...projects.slice(1)]} onChange={id=>set(draftProject,id===noTag ? '' : id)}/>
+      <Select label="Bot tag" value={read(draftBot) || noTag} options={[{value:noTag,label:'No bot'},...bots.slice(1)]} onChange={id=>set(draftBot,id===noTag ? '' : id)}/>
       {!!batch.length && <Stack><Text>All files below use the repeat and time above. Leave an override blank to use the shared interpreter.</Text>
         {batch.map(item => <Card key={item.script} title={item.script}>
           <Input label="Interpreter override" disabled={locked} placeholder={read(python)} value={item.interpreter}
@@ -180,24 +201,24 @@ export default function Panel() {
         set(script,''); set(adding,false); await refresh()
       })}>Save schedule</Button>}
     </Stack></Card>}
-    {!rows.length && !locked && !read(error) && <EmptyState title="No scripts scheduled" description="Add a Python file to run on your Mac, even when Orca is closed."/>}
-    {!!rows.length && <Stack><Heading>{read(project) || read(bot) ? 'Scoped schedules' : 'All schedules'}</Heading><Input type="search" label="Find a script" placeholder="Name or path" value={read(search)} onChange={v => set(search,v)}/>
-      <Select label="Show schedules" value={read(filter)} options={[{value:'all',label:'All schedules'},{value:'failed',label:`Failed (${scoped.filter(job => job.failed).length})`},{value:'running',label:'Running'},{value:'paused',label:'Paused'}]} onChange={v => set(filter,v)}/>
-      <Select label="Sort by" value={read(sort)} options={[{value:'next',label:'Next run'},{value:'name',label:'Script name'}]} onChange={v => set(sort,v)}/></Stack>}
-    {!!rows.length && !visible.length && <EmptyState title="No matching schedules" description="Try another search or filter."/>}
-    {visible.map(job => <Card key={job.id} title={job.script.split('/').pop()} description={job.script}>
-      <Stack><Row><Badge>{job.result}</Badge><Text>{job.cadence === 'hourly' ? `Hourly at :${job.time.slice(-2)}` : `${job.cadence} at ${job.time}`}</Text></Row>
-      {(job.projectId || job.botId) && <Text>{[projects.find(p=>p.value===job.projectId)?.label,bots.find(b=>b.value===job.botId)?.label].filter(Boolean).join(' · ')}</Text>}
-      {job.lastResult && job.lastResult !== job.result && job.lastResult !== 'Waiting' && <Text>Latest run: {job.lastResult}</Text>}
-      {job.loaded && <Text>Next: {next.get(job.id)?.toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})}</Text>}
-      <Button onPress={() => set(selected,read(selected)===job.id ? '' : job.id)}>{read(selected)===job.id ? 'Hide controls' : 'Manage'}</Button>
+    {!read(adding) && !rows.length && !locked && !read(error) && <EmptyState title="No scripts scheduled" description="Add a Python file to run on your Mac, even when Orca is closed."/>}
+    {!read(adding) && !!rows.length && !visible.length && <EmptyState title="No matching schedules" description="Change Filters or choose Show all schedules."/>}
+    {!read(adding) && visible.map(job => <Card key={job.id}>
+      <Stack gap="xs"><Row justify="between" wrap>
+        <Button variant="ghost" icon={read(selected)===job.id ? 'collapse' : 'expand'} onPress={() => set(selected,read(selected)===job.id ? '' : job.id)}>{filename(job)}</Button>
+        <Badge tone={job.failed ? 'danger' : job.result==='Succeeded' ? 'success' : job.result==='Running' ? 'accent' : 'neutral'}>{job.result}</Badge></Row>
+      <Row gap="xs" wrap>{job.loaded && <Text weight="semibold">Next {next.get(job.id)?.toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})}</Text>}
+        <Text muted>{job.cadence === 'hourly' ? `Hourly at :${job.time.slice(-2)}` : `${job.cadence} at ${job.time}`}</Text></Row>
+      {(job.projectId || job.botId) && <Text muted size="sm">{[labelFor(projects,job.projectId),labelFor(bots,job.botId)].filter(Boolean).join(' · ')}</Text>}
       {read(selected)===job.id && <Stack>
+      <Text muted size="sm">{job.script}</Text>
+      {job.lastResult && job.lastResult !== job.result && job.lastResult !== 'Waiting' && <Text>Latest run: {job.lastResult}</Text>}
       <Row><Button disabled={locked || !job.loaded} onPress={() => change(job.id,'run')}>Run now</Button>
         <Button disabled={locked} onPress={() => change(job.id,job.loaded ? 'pause' : 'resume')}>{job.loaded ? 'Pause' : 'Resume'}</Button></Row>
-      <Row><Button disabled={locked || job.result==='Running'} onPress={() => openForm(job)}>Edit</Button>
+      <Row wrap><Button disabled={locked || job.result==='Running'} onPress={() => openForm(job)}>Edit</Button>
         <Button disabled={locked} onPress={() => openForm(job,true)}>Duplicate</Button>
         <Button disabled={locked} onPress={() => perform(async () => {set(log,{id:'',text:''}); if(read(history).id===job.id) set(history,{id:'',runs:[]}); else await showHistory(job.id)})}>{read(history).id === job.id ? 'Close history' : 'Run history'}</Button></Row>
-      <Row><Button onPress={() => perform(async () => set(log,{id:job.id,text:await plugin.request('logs',{id:job.id})}))}>Launcher / legacy log</Button>
+      <Row wrap><Button onPress={() => perform(async () => set(log,{id:job.id,text:await plugin.request('logs',{id:job.id})}))}>Launcher / legacy log</Button>
         <Button onPress={() => set(confirmId,job.id)}>Remove</Button></Row>
       {read(history).id === job.id && <Stack><Heading>Recent runs</Heading>
         {!job.recorded && <Text>Edit and save this older schedule to record future runs. Its existing output stays in the legacy log.</Text>}

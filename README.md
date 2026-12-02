@@ -30,7 +30,7 @@ node src/agent.mjs list --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
 
 **Edit** changes the script, interpreter, or schedule without losing its history or paused state. **Run now** starts an enabled job; **Refresh** updates status and any open history. Choose **Failed** to see schedules whose latest run failed or was interrupted. A successful retry clears the failure.
 
-**All schedules** opens sorted by next run, with unscheduled or paused jobs last. Search by file name or path, filter to running, failed or paused jobs, or sort alphabetically. The overview refreshes every 30 seconds while visible and not editing. Select **Manage** for controls, including **Duplicate**, which opens a prefilled new schedule without copying history or changing the original.
+The sidebar opens with the active scope and a compact list sorted by next run. Open **Filters** to search by name or path, change the project or bot, filter by status, or sort alphabetically. Click a **script name** for its full path, run controls, history and **Duplicate**. The overview refreshes every 30 seconds while visible and not editing. Creating or editing opens a focused form; **Cancel** returns to the list.
 
 **Bulk add** opens the Mac file picker. Select multiple scripts, review the shared interpreter, repeat and time, override individual interpreters or exclude files, then click **Enable**. Nothing is scheduled before confirmation. If some files fail validation or registration, successful schedules stay enabled; only the remaining files stay in the form to correct and retry.
 

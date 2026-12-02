@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Schedule Python scripts by Orca project and bot on macOS. Bulk add scripts, choose virtual environments, and inspect run history.",
   "repository": "https://github.com/Prakashmaheshwaran/scheduled-scripts",
   "homepage": "https://github.com/Prakashmaheshwaran/scheduled-scripts#readme",
