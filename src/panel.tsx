@@ -268,9 +268,9 @@ export default function Panel() {
 
   function renderDetail(job:Job) {
     return <Stack gap="sm">
-      <Button variant="ghost" onPress={()=>{set(selected,'');set(history,{id:'',runs:[]})}}>Back to schedules</Button>
+      <Button variant="outline" onPress={()=>{set(selected,'');set(history,{id:'',runs:[]})}}>← Back to schedules</Button>
       <Heading>{filename(job)}</Heading>
-      <Row gap="xs" wrap><Badge tone={job.failed ? 'danger':job.result==='Running' || job.result==='Succeeded' ? 'success':'neutral'}>{stateLabel(job.result)}</Badge><Text>{cadenceLabel(job)}</Text></Row>
+      <Row gap="xs" wrap><Badge tone={job.failed ? 'danger':job.result==='Running' || job.result==='Succeeded' ? 'success':'neutral'}>{job.result}</Badge><Text>{cadenceLabel(job)}</Text></Row>
       {job.loaded && <Text weight="semibold">Next run · {nextLabel(job)}</Text>}
       {job.lastResult && job.lastResult !== job.result && job.lastResult !== 'Waiting' && <Text>Latest run: {stateLabel(job.lastResult)}</Text>}
       <Row wrap><Button variant="solid" tone="accent" icon="play" disabled={locked || !job.loaded || job.result==='Running'} onPress={() => change(job.id,'run')}>Run now</Button>

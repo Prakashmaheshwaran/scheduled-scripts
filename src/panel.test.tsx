@@ -13,7 +13,8 @@ test('identifies active work separately from completed run outcomes', async () =
   }})})
   try {
     await view.press({type:'ListItem'})
-    assert.ok(view.find({text:'🟢 Running'}))
+    assert.ok(view.find({text:'Running'}))
+    assert.equal(view.find({text:'🟢 Running'}),null)
     await view.press({text:'Run history'})
     assert.ok(view.find({text:'✅ Succeeded'}))
     assert.equal(view.find({text:'Remove'}),null)
@@ -123,7 +124,7 @@ test('starts in the bot/project intersection, inherits tags, and shows legacy jo
   assert.equal(view.findAll({type:'ListItem'}).length,1)
   await view.press({type:'ListItem'})
   assert.equal(view.findAll({type:'ListItem'}).length,0)
-  await view.press({text:'Back to schedules'})
+  await view.press({text:'← Back to schedules'})
   assert.equal(view.findAll({type:'ListItem'}).length,1)
   } finally { await view.unmount() }
 })
