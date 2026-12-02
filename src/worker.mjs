@@ -5,6 +5,7 @@ import { constants } from 'node:fs'
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { scopeContext, scopeTags } from './scope.mjs'
 
 const exec = promisify(execFile)
 const agents = join(homedir(), 'Library', 'LaunchAgents')
@@ -88,7 +89,7 @@ async function status(id) {
   try { return (await ctl('print', `${domain()}/${prefix}${id}`)).stdout }
   catch (e) { if (/could not find service/i.test(e.stderr)) return ''; throw e }
 }
-async function list() {
+export async function list(scope = {}) {
   if (process.platform !== 'darwin') throw Error('Scheduled Scripts requires macOS.')
   const rows = []
   for (const paused of [false, true]) {
@@ -97,6 +98,8 @@ async function list() {
       if (!name.startsWith(prefix) || !name.endsWith('.plist') || !validId.test(id)) continue
       const { stdout } = await exec('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist(id, paused)])
       const job = JSON.parse(stdout)
+      const tags = job.Comment?.startsWith('scheduled-scripts:') ? JSON.parse(job.Comment.slice('scheduled-scripts:'.length)) : {}
+      if ((scope?.projectId && scope.projectId !== tags.projectId) || (scope?.botId && scope.botId !== tags.botId)) continue
       const spec = job.StartCalendarInterval
       const clock = Array.isArray(spec) ? spec[0] : spec
       const text = paused ? '' : await status(id)
@@ -112,13 +115,14 @@ async function list() {
       const last = latest && await runInfo(id,latest,running)
       const outcome = last?.status || (signal ? `Signal ${signal}` : exit === undefined ? 'Waiting' : exit === '0' ? 'Succeeded' : `Exit ${exit}`)
       const failed = !running && (/^(Failed|Interrupted|Exit |Signal )/.test(outcome))
-      rows.push({ id, script, python, recorded, cadence, time, paused, loaded: !!text, failed, lastResult:outcome,
+      rows.push({ id, ...tags, script, python, recorded, cadence, time, paused, loaded: !!text, failed, lastResult:outcome,
         result: paused ? 'Paused' : !text ? 'Not loaded' : running ? 'Running' : outcome })
     }
   }
   return rows.sort((a,b) => a.script.localeCompare(b.script))
 }
-async function save({ id, script, python, cadence, time }) {
+export async function save(input) {
+  let {id, script, python, cadence, time} = input
   let existing
   if (id !== undefined) {
     if (!validId.test(id)) throw Error('Invalid schedule ID.')
@@ -127,6 +131,7 @@ async function save({ id, script, python, cadence, time }) {
     if (existing.result === 'Running') throw Error('Wait until this run finishes before editing.')
   } else id = randomUUID()
   const interval = calendar(cadence, time)
+  const tags = scopeTags(input,existing)
   for (const path of [script, python]) {
     if (!isAbsolute(path) || /[\x00-\x1f]/.test(path) || !(await stat(path)).isFile()) throw Error('Choose absolute paths to existing files.')
   }
@@ -135,6 +140,7 @@ async function save({ id, script, python, cadence, time }) {
   await mkdir(historyDir(id), { recursive: true, mode: 0o700 })
   await mkdir(agents, { recursive: true, mode: 0o700 })
   const data = { Label: prefix + id, ProgramArguments: ['/bin/sh','-c',recorder,'scheduled-scripts',historyDir(id),python,script],
+    Comment:'scheduled-scripts:'+JSON.stringify(tags),
     StartCalendarInterval: interval, StandardOutPath: logPath(id), StandardErrorPath: logPath(id) }
   const path = plist(id, existing?.paused)
   const previous = existing && await readFile(path)
@@ -153,6 +159,7 @@ async function save({ id, script, python, cadence, time }) {
     if (stopped) await ctl('bootstrap',domain(),path)
     throw e
   } finally { await rm(temp,{force:true}) }
+  return id
 }
 async function change({id, action}) {
   if (!validId.test(id)) throw Error('Invalid schedule ID.')
@@ -190,6 +197,7 @@ async function logs({id,key}) {
   finally { await file?.close() }
 }
 export default function activate(orca) {
+  orca.panels.handle('scope',() => scopeContext(orca.host))
   let pending = Promise.resolve()
   for (const [name, fn] of Object.entries({list, create:save, change, logs, history})) {
     orca.panels.handle(name, input => {

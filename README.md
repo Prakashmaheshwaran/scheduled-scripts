@@ -8,7 +8,7 @@ Schedule local Python scripts on macOS without writing a LaunchAgent plist. Add 
 
 ## Install and schedule your first script
 
-Requires macOS and Orca **1.4.246 or newer**. In **Settings → Plugins → Add plugin → From a Git URL**, paste `https://github.com/Prakashmaheshwaran/scheduled-scripts`. You can also install from the CLI:
+Requires macOS and Orca **1.4.247 or newer**. In **Settings → Plugins → Add plugin → From a Git URL**, paste `https://github.com/Prakashmaheshwaran/scheduled-scripts`. You can also install from the CLI:
 
 ```sh
 orca plugin install Prakashmaheshwaran/scheduled-scripts --json
@@ -17,6 +17,16 @@ orca plugin install Prakashmaheshwaran/scheduled-scripts --json
 Review Orca's approval prompt. Open **Scheduled Scripts → New schedule**, choose a script, enter its Python executable (including a virtual environment's `bin/python`), and select hourly, daily, or weekdays. Times use the Mac's local clock.
 
 ## Manage a collection of scripts
+
+**Project and bot scope (v0.4).** The sidebar starts in the focused workspace’s project. A local workspace inside an Orca bot home selects that bot automatically; for shared workspaces, select **Bot scope** once to remember your choice. If Orca exposes no focused project (for example, a floating chat), select the project and bot manually. **Show all schedules** temporarily clears the scope, search and status filter, including untagged jobs from earlier releases. New and bulk schedules inherit the selected IDs; edit either tag in the form. These are organizational filters, not access controls. The plugin requests `workspace:read` to resolve the focused workspace to its project.
+
+**From a local agent session:** use the checkout’s Node entry point with explicit stable IDs from the Orca project and bot. The caller should pass its own project and bot IDs, not guess them from the script path. Omit either filter to broaden a list; omit both to include older untagged jobs.
+
+```sh
+node src/agent.mjs create --script /absolute/task.py --python /absolute/venv/bin/python \
+  --cadence weekdays --time 09:00 --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
+node src/agent.mjs list --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
+```
 
 **Edit** changes the script, interpreter, or schedule without losing its history or paused state. **Run now** starts an enabled job; **Refresh** updates status and any open history. Choose **Failed** to see schedules whose latest run failed or was interrupted. A successful retry clears the failure.
 

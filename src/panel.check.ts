@@ -7,10 +7,10 @@ const example:Job = {
   result:'Succeeded', lastResult:'Succeeded'
 }
 export default defineCheck({
-  overview:{requests:{list:() => [example,{
+  overview:{requests:{scope:() => ({workspaceId:'',projectId:'',botId:'',projects:[],bots:[]}),list:() => [example,{
     ...example,id:'archive',script:'/examples/archive.py',result:'Paused',loaded:false,paused:true
   }]}},
-  failure:{requests:{list:() => [{
+  failure:{requests:{scope:() => ({workspaceId:'',projectId:'',botId:'',projects:[],bots:[]}),list:() => [{
     ...example,id:'check',script:'/examples/check_feed.py',result:'Failed',lastResult:'Failed',failed:true
   }]}}
 })

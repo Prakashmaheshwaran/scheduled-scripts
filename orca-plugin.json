@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.3.1",
-  "description": "Schedule Python scripts on macOS with launchd. Bulk add scripts, choose virtual environments, and inspect failed runs from the Orca sidebar.",
+  "version": "0.4.0",
+  "description": "Schedule Python scripts by Orca project and bot on macOS. Bulk add scripts, choose virtual environments, and inspect run history.",
   "repository": "https://github.com/Prakashmaheshwaran/scheduled-scripts",
   "homepage": "https://github.com/Prakashmaheshwaran/scheduled-scripts#readme",
   "icon": "assets/icon.png",
@@ -16,7 +16,7 @@
     {"path":"assets/failure.png","alt":"A failed check_feed.py example with its schedule and Manage control.","caption":"Failed job • illustrated panel preview with example data"}
   ],
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.247"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -32,5 +32,5 @@
       }
     ]
   },
-  "capabilities": []
+  "capabilities": [{"kind":"workspace:read"}]
 }

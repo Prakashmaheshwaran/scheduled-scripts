@@ -1,11 +1,13 @@
 import {assert, mockHost, mount, test} from 'orca/testing'
 import * as panel from './panel'
+const emptyContext = () => ({workspaceId:'',projectId:'',botId:'',projects:[],bots:[]})
 
 test('edits the existing failed schedule and preserves its identifier', async () => {
   const job = {id:'example', script:'/example/report.py', python:'/example/bin/python',
     cadence:'daily', time:'09:00', paused:false, loaded:true, failed:true, recorded:true, result:'Failed'}
   let saved: unknown
   const host = mockHost({requests:{
+    scope:emptyContext,
     list: () => [job],
     create: input => { saved = input; return null },
     history: () => [{key:'example-run', started:1700000000, duration:2, code:7, status:'Failed'}],
@@ -18,7 +20,7 @@ test('edits the existing failed schedule and preserves its identifier', async ()
   await view.press({text:'View output'})
   await view.press({text:'Edit'})
   await view.press({text:'Save schedule'})
-  assert.deepEqual(saved,{id:job.id,script:job.script,python:job.python,cadence:job.cadence,time:job.time})
+  assert.deepEqual(saved,{id:job.id,projectId:'',botId:'',script:job.script,python:job.python,cadence:job.cadence,time:job.time})
   assert.deepEqual(view.errors,[])
   await view.unmount()
 })
@@ -28,6 +30,7 @@ test('reviews fifteen files before enabling and retries only the failed file', a
   const saved:string[] = []
   let rejectLast = true
   const host = mockHost({requests:{
+    scope:emptyContext,
     list: () => [],
     pickMany: () => paths,
     create: ({script,python}) => {
@@ -54,6 +57,7 @@ test('duplicates settings without reusing the original job ID', async () => {
     cadence:'hourly', time:'00:35', paused:true, loaded:false, failed:false, recorded:true, result:'Paused'}
   let copy:unknown
   const view = await mount(panel,{host:mockHost({requests:{
+    scope:emptyContext,
     list: () => [original], create: input => {copy=input; return null}
   }})})
   await view.type({label:'Find a script'},'TASK')
@@ -64,4 +68,29 @@ test('duplicates settings without reusing the original job ID', async () => {
   await view.press({text:'Save schedule'})
   assert.deepEqual(copy,{script:original.script,python:original.python,cadence:'hourly',time:'00:35'})
   await view.unmount()
+})
+
+test('starts in the bot/project intersection, inherits tags, and shows legacy jobs on demand', async () => {
+  const base = {script:'/examples/bot.py',id:'one',projectId:'project-a',botId:'bot-a',
+    python:'/usr/bin/python3',cadence:'daily',time:'08:00',recorded:true,paused:false,loaded:true,failed:false,result:'Waiting'}
+  let saved:unknown
+  const host = mockHost({requests:{
+    scope:() => ({workspaceId:'workspace',projectId:'project-a',botId:'bot-a',
+      projects:[{id:'project-a',name:'Example project'}],bots:[{id:'bot-a',name:'Example bot'}]}),
+    list:() => [base,{...base,id:'two',botId:'bot-b'},{...base,id:'three',projectId:'project-b'},
+      {...base,id:'legacy',projectId:'',botId:''}],
+    create: data => {saved=data;return null}
+  }})
+  const view = await mount(panel,{host})
+  try {
+  assert.equal(view.findAll({text:'Manage'}).length,1)
+  await view.press({text:'New schedule'})
+  await view.type({label:'Python script'},'/examples/new.py')
+  await view.press({text:'Save schedule'})
+  assert.deepEqual(saved,{projectId:'project-a',botId:'bot-a',script:'/examples/new.py',python:'/usr/bin/python3',cadence:'daily',time:'09:00'})
+  await view.select({label:'Bot scope'},'__unscoped__')
+  assert.equal(view.findAll({text:'Manage'}).length,2)
+  await view.press({text:'Show all schedules'})
+  assert.equal(view.findAll({text:'Manage'}).length,4)
+  } finally { await view.unmount() }
 })
