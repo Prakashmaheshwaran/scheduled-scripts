@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "scheduled-scripts",
+  "name": "Scheduled Scripts",
+  "version": "0.1.0",
+  "description": "Schedule Python scripts on macOS, inspect their output, and manage user LaunchAgents from the sidebar.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "scheduled-scripts",
+        "title": "Scheduled Scripts",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": []
+}
