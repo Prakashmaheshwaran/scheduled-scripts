@@ -1,8 +1,22 @@
 # Scheduled Scripts for Orca
 
-Schedule Python scripts from an Orca sidebar on macOS. No AI provider or API key is needed.
+Schedule local Python scripts on macOS without writing a LaunchAgent plist. Add a folder’s worth of scripts in one batch, choose the right virtual environment for each, and see what ran, what failed, and what runs next. No AI provider or API key is needed.
 
-Install from the plugin directory or run `orca plugin install Prakashmaheshwaran/scheduled-scripts --json` and review Orca's approval prompt. Open **Scheduled Scripts → New schedule**, choose a script, enter its Python executable (including a virtual environment's `bin/python`), and select hourly, daily, or weekdays. Times use the Mac's local clock.
+[Orca directory and listing status](https://www.onorca.dev/plugins/prakashmaheshwaran/scheduled-scripts) · [GitHub releases](https://github.com/Prakashmaheshwaran/scheduled-scripts/releases) · [Report an issue](https://github.com/Prakashmaheshwaran/scheduled-scripts/issues)
+
+![Illustrated panel preview: a scheduled daily report and a paused archive job](assets/overview.png)
+
+## Install and schedule your first script
+
+Requires macOS and Orca **1.4.246 or newer**. In **Settings → Plugins → Add plugin → From a Git URL**, paste `https://github.com/Prakashmaheshwaran/scheduled-scripts`. You can also install from the CLI:
+
+```sh
+orca plugin install Prakashmaheshwaran/scheduled-scripts --json
+```
+
+Review Orca's approval prompt. Open **Scheduled Scripts → New schedule**, choose a script, enter its Python executable (including a virtual environment's `bin/python`), and select hourly, daily, or weekdays. Times use the Mac's local clock.
+
+## Manage a collection of scripts
 
 **Edit** changes the script, interpreter, or schedule without losing its history or paused state. **Run now** starts an enabled job; **Refresh** updates status and any open history. Choose **Failed** to see schedules whose latest run failed or was interrupted. A successful retry clears the failure.
 
@@ -10,7 +24,13 @@ Install from the plugin directory or run `orca plugin install Prakashmaheshwaran
 
 **Bulk add** opens the Mac file picker. Select multiple scripts, review the shared interpreter, repeat and time, override individual interpreters or exclude files, then click **Enable**. Nothing is scheduled before confirmation. If some files fail validation or registration, successful schedules stay enabled; only the remaining files stay in the form to correct and retry.
 
+## Inspect a failed run
+
+![Illustrated panel preview: a failed feed check with its next scheduled run](assets/failure.png)
+
 **Run history** shows the 50 most recent runs, including local start time, duration and exit code for completed runs. **View output** displays the last 8 KiB of that run's combined stdout and stderr. Earlier schedules from v0.1 keep working unchanged: edit and save one to start recording its future runs. **Launcher / legacy log** preserves its original combined output. Pausing or removing a running job stops it. Removing a schedule deletes its history and logs, never its Python file.
+
+## Execution and local storage
 
 The trusted Node worker registers per-user `launchd` jobs in `~/Library/LaunchAgents` and stores logs and paused schedules in `~/Library/Application Support/Orca Scheduled Scripts`. Scripts run under your account in their containing directory, without an interactive shell. Use only scripts and interpreters you trust. No telemetry or remote service. Output stays on disk until removed; avoid logging sensitive data or large volumes indefinitely.
 

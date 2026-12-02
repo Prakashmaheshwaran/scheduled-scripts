@@ -2,8 +2,19 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.3.0",
-  "description": "Schedule Python scripts on macOS, inspect their output, and manage user LaunchAgents from the sidebar.",
+  "version": "0.3.1",
+  "description": "Schedule Python scripts on macOS with launchd. Bulk add scripts, choose virtual environments, and inspect failed runs from the Orca sidebar.",
+  "repository": "https://github.com/Prakashmaheshwaran/scheduled-scripts",
+  "homepage": "https://github.com/Prakashmaheshwaran/scheduled-scripts#readme",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/overview.png",
+    "alt": "Scheduled Scripts overview with a daily report and a paused archive job."
+  },
+  "screenshots": [
+    {"path":"assets/overview.png","alt":"Schedule overview showing search, sort, status and next run for example Python scripts.","caption":"All schedules • illustrated panel preview with example data"},
+    {"path":"assets/failure.png","alt":"A failed check_feed.py example with its schedule and Manage control.","caption":"Failed job • illustrated panel preview with example data"}
+  ],
   "engines": {
     "orca": ">=1.4.246"
   },
