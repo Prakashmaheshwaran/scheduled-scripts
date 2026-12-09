@@ -72,3 +72,17 @@ node src/agent.mjs list --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
 Scripts run in their containing directory without an interactive shell. The macOS user must be logged in. Calendar events missed during sleep may coalesce into one run on wake; next-run times in the sidebar are estimates.
 
 Enabled jobs live in `~/Library/LaunchAgents`; logs, history and paused jobs stay in `~/Library/Application Support/Orca Scheduled Scripts`. No telemetry or remote service is used. Pausing or removing a running job stops it. Removing a schedule deletes its history and logs, never the Python file. Remove schedules before uninstalling if you want them to stop.
+
+## Future plans
+
+Support runtimes other than Python. The runner is already generic — it calls a program with a file path — so this is mostly labels and defaults:
+
+- Name the fields **Script** and **Interpreter**, not "Python script" and "Python interpreter".
+- Infer the interpreter when a file is picked: `.sh` / `.bash` → `/bin/bash`, `.zsh` / `.command` → `/bin/zsh`, `.rb` → `/usr/bin/ruby`, `.pl` → `/usr/bin/perl`, `.applescript` / `.scpt` → `/usr/bin/osascript`, `.swift` → `/usr/bin/swift`, `.py` → `/usr/bin/python3`.
+- Read the first line: an absolute `#!` path wins over the extension default. Paths through `/usr/bin/env` are skipped, because launchd's `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`.
+- For JavaScript and TypeScript, leave the interpreter blank and ask for the path to `node`, `bun` or `tsx`; macOS ships none of them, so a guess would only fail later.
+- Optional: run an executable file directly when it has an absolute shebang.
+- Rename the request field `python` to `interpreter`, reading existing plists positionally so saved schedules keep working.
+
+Nothing else changes: launchd registration, run history, cron expressions and project or bot tags stay as they are. Until this lands, any program works if you type its absolute path into the interpreter field.
+
