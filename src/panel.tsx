@@ -201,7 +201,7 @@ export default function Panel() {
     return next.get(job.id)?.toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})
   }
   return <Stack gap="md">
-    <Row justify="between"><Heading>{read(adding) ? (batch.length ? 'Review batch' : read(editing) ? 'Edit schedule' : 'New schedule') : 'Scheduled Scripts'}</Heading>
+    <Row justify="between"><Heading level={2}>{read(adding) ? (batch.length ? 'Review batch' : read(editing) ? 'Edit schedule' : 'New schedule') : 'Schedules'}</Heading>
       {read(adding) ? <Button variant="ghost" disabled={locked} onPress={()=>set(adding,false)}>Cancel</Button> :
         <IconButton label="Refresh schedules" icon="refresh" variant="ghost" disabled={locked} onPress={() => perform(refresh)}/>}</Row>
     {!read(adding) && !detail && <Stack gap="sm">

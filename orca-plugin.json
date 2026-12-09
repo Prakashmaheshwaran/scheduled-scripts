@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "scheduled-scripts",
   "name": "Scheduled Scripts",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "license": "MIT",
   "description": "Schedule Python scripts on macOS by Orca project and bot. Switch scopes, bulk add jobs, and inspect status and output for individual runs.",
   "repository": "https://github.com/Prakashmaheshwaran/scheduled-scripts",
@@ -27,8 +27,8 @@
     "panels": [
       {
         "id": "scheduled-scripts",
-        "title": "Scheduled Scripts",
-        "icon": "blocks",
+        "title": "Schedules",
+        "icon": "calendar",
         "entry": "src/panel.tsx",
         "ui": "components"
       }

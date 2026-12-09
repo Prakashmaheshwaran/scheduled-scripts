@@ -18,7 +18,7 @@ Review Orca’s approval prompt. The trusted worker runs under your macOS accoun
 
 ## Create a schedule
 
-1. Open **Scheduled Scripts → New schedule**. Browse for a `.py` file or paste its absolute path.
+1. Open **Schedules → New schedule**. Browse for a `.py` file or paste its absolute path.
 2. Choose **Every day**, **Weekdays**, or **Every hour**. For hourly jobs, enter the **minute past the hour**: `15` means 09:15, 10:15, and so on. Times use your Mac’s local clock.
 3. Check **Interpreter and tags**. For a script with dependencies, select its environment by entering the full path to its `bin/python`. Click **Save schedule**.
 
