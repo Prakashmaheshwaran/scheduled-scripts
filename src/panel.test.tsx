@@ -96,6 +96,48 @@ test('duplicates settings without reusing the original job ID', async () => {
   await view.unmount()
 })
 
+test('saves a custom cron expression and rejects a broken one', async () => {
+  let saved:unknown
+  const view = await mount(panel,{host:mockHost({requests:{
+    scope:emptyContext,
+    list:() => [],
+    create: input => { saved = input; return null }
+  }})})
+  try {
+    await view.press({text:'New schedule'})
+    await view.type({label:'Python script'},'/example/cron.py')
+    await view.select({label:'Repeat'},'custom')
+    await view.type({label:'Cron expression'},'61 * * * *',{replace:true})
+    assert.equal(view.find({text:'Save schedule'})?.disabled,true)
+    assert.ok(view.find({text:/between 0 and 59/}))
+    await view.type({label:'Cron expression'},'*/15 * * * *',{replace:true})
+    assert.ok(view.find({text:/Every 15 minutes/}))
+    await view.type({label:'Cron expression'},'0 9 * * 1-5',{replace:true})
+    assert.ok(view.find({text:/Every weekday at 09:00/}))
+    await view.press({text:'Save schedule'})
+    assert.deepEqual(saved,{script:'/example/cron.py',python:'/usr/bin/python3',cadence:'custom',time:'0 9 * * 1-5'})
+    assert.deepEqual(view.errors,[])
+  } finally { await view.unmount() }
+})
+
+test('edits a custom schedule without losing its expression', async () => {
+  const job = {id:'cron-one',script:'/example/nightly.py',python:'/usr/bin/python3',
+    cadence:'custom',time:'0 3 * * 2',recorded:true,paused:true,loaded:false,failed:false,result:'Paused'}
+  let saved:unknown
+  const view = await mount(panel,{host:mockHost({requests:{
+    scope:emptyContext,
+    list:() => [job],
+    create: input => { saved = input; return null }
+  }})})
+  try {
+    await view.press({type:'ListItem'})
+    assert.ok(view.find({text:'Every Tue at 03:00'}))
+    await view.press({text:'Edit'})
+    await view.press({text:'Save schedule'})
+    assert.deepEqual(saved,{id:job.id,projectId:'',botId:'',script:job.script,python:job.python,cadence:'custom',time:'0 3 * * 2'})
+  } finally { await view.unmount() }
+})
+
 test('starts in the bot/project intersection, inherits tags, and shows legacy jobs on demand', async () => {
   const base = {script:'/examples/bot.py',id:'one',projectId:'project-a',botId:'bot-a',
     python:'/usr/bin/python3',cadence:'daily',time:'08:00',recorded:true,paused:false,loaded:true,failed:false,result:'Waiting'}

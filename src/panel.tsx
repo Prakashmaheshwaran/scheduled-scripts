@@ -1,4 +1,5 @@
 import {atom, Badge, Button, Card, Code, EmptyState, Heading, IconButton, Input, List, ListItem, plugin, read, Row, Select, set, Stack, Text} from 'orca'
+import {describeCron, nextCronRun, parseCron} from './cron.mjs'
 import type {Choice, Context, Job, Run} from './protocol'
 import type {PanelContext} from 'orca'
 
@@ -38,10 +39,12 @@ const python = atom('/usr/bin/python3')
 const cadence = atom('daily')
 const time = atom('09:00')
 const minute = atom('00')
+const cron = atom('0 9 * * 1-5')
 const advanced = atom(false)
 const moreActions = atom(false)
 const outputRun = atom('')
 function scheduleTime() {
+  if (read(cadence)==='custom') return read(cron).trim().replace(/\s+/g,' ')
   return read(cadence)==='hourly' ? `00:${read(minute).padStart(2,'0')}` : read(time)
 }
 function stateLabel(status:string) {
@@ -50,6 +53,10 @@ function stateLabel(status:string) {
   if (/^(Failed|Exit |Signal )/.test(status)) return `🔴 ${status}`
   if (status==='Interrupted') return '⚠ Interrupted'
   return status
+}
+function cronCheck(expression:string) {
+  try { return {ok:true,text:describeCron(expression)} }
+  catch (e) { return {ok:false,text:e instanceof Error ? e.message : String(e)} }
 }
 const error = atom('')
 const busy = atom(false)
@@ -65,7 +72,7 @@ const notice = atom('')
 const history = atom<{id:string; runs:Run[]}>({id:'', runs:[]})
 const confirmId = atom('')
 const log = atom({id:'', text:''})
-const options = [{value:'daily',label:'Every day'}, {value:'weekdays',label:'Weekdays'}, {value:'hourly',label:'Every hour'}]
+const options = [{value:'daily',label:'Every day'}, {value:'weekdays',label:'Weekdays'}, {value:'hourly',label:'Every hour'}, {value:'custom',label:'Custom cron'}]
 
 async function showHistory(id:string) {
   set(history,{id,runs:await plugin.request('history',{id})})
@@ -90,10 +97,11 @@ function openForm(job?: Job, duplicate = false) {
   set(notice,'')
   set(script,job?.script ?? '')
   set(python,job?.python ?? '/usr/bin/python3')
-  set(time,job?.time ?? '09:00')
+  set(cadence,job?.cadence ?? 'daily')
+  if (job?.cadence === 'custom') set(cron,job.time)
+  set(time,job?.cadence === 'custom' ? '09:00' : job?.time ?? '09:00')
   set(minute,job?.time.slice(-2) ?? '00')
   set(advanced,false)
-  set(cadence,job?.cadence ?? 'daily')
   set(adding,true)
 }
 async function perform(fn: () => Promise<void>) {
@@ -117,6 +125,9 @@ export function setup(ctx: PanelContext) {
 }
 
 function nextRun(job: Job) {
+  if (job.cadence === 'custom') {
+    try { return nextCronRun(job.time) ?? new Date(8.64e15) } catch { return new Date(8.64e15) }
+  }
   const now = new Date()
   const next = new Date(now)
   const [h,m] = job.time.split(':').map(Number)
@@ -173,7 +184,9 @@ export default function Panel() {
     || filename(a).localeCompare(filename(b)) || a.script.localeCompare(b.script))
   const locked = read(busy)
   const batch = read(drafts)
-  const validTime = read(cadence)==='hourly' ? /^\d{1,2}$/.test(read(minute)) && Number(read(minute))<60 : /^([01]\d|2[0-3]):[0-5]\d$/.test(read(time))
+  const custom = read(cadence)==='custom'
+  const cronState = cronCheck(custom ? read(cron) : '0 9 * * *')
+  const validTime = custom ? cronState.ok : read(cadence)==='hourly' ? /^\d{1,2}$/.test(read(minute)) && Number(read(minute))<60 : /^([01]\d|2[0-3]):[0-5]\d$/.test(read(time))
   const labelFor = (items:{value:string;label:string}[], id?:string) => items.find(item=>item.value===id)?.label
   const scopeLabel = [labelFor(projects,read(project)),labelFor(bots,read(bot))].filter(Boolean).join(' · ') || 'All schedules'
   const current = currentScope(ctx)
@@ -195,6 +208,9 @@ export default function Panel() {
     set(filter,'all')
   }
   function cadenceLabel(job:Job) {
+    if (job.cadence==='custom') {
+      try { return describeCron(job.time) } catch { return `Cron ${job.time}` }
+    }
     return job.cadence==='hourly' ? `Hourly at :${job.time.slice(-2)}` : `${job.cadence==='weekdays' ? 'Weekdays' : 'Daily'} at ${job.time}`
   }
   function nextLabel(job:Job) {
@@ -230,17 +246,20 @@ export default function Panel() {
       <Button onPress={() => perform(async () => { const path = await plugin.request('pick'); if (path) set(script,path) })}>Browse files</Button></Stack>}
       <Stack gap="sm"><Heading level={3}>When to run</Heading>
       <Select label="Repeat" value={read(cadence)} options={options} onChange={v => set(cadence,v)}/>
-      {read(cadence)==='hourly' ? <Input label="Minute past the hour" placeholder="0–59" value={read(minute)} onChange={v=>set(minute,v)}/> :
+      {custom ? <Stack gap="xs">
+        <Input label="Cron expression" placeholder="0 9 * * 1-5" value={read(cron)} onChange={v=>set(cron,v)}/>
+        <Text muted size="sm">{cronState.ok ? `${cronState.text}. Runs on this Mac, even when Orca is closed.` : cronState.text}</Text>
+      </Stack> : read(cadence)==='hourly' ? <Input label="Minute past the hour" placeholder="0–59" value={read(minute)} onChange={v=>set(minute,v)}/> :
         <Input label="Local time (24-hour)" value={read(time)} onChange={v=>set(time,v)}/>}
-      <Text muted size="sm">{!validTime ? (read(cadence)==='hourly' ? 'Enter a minute from 0 to 59.' : 'Enter a time such as 17:30.') :
-        read(cadence)==='hourly' ? `Runs every hour at :${scheduleTime().slice(-2)}.` : `Runs ${read(cadence)==='weekdays' ? 'Monday–Friday' : 'every day'} at ${read(time)} on this Mac.`}</Text></Stack>
+      {!custom && <Text muted size="sm">{!validTime ? (read(cadence)==='hourly' ? 'Enter a minute from 0 to 59.' : 'Enter a time such as 17:30.') :
+        read(cadence)==='hourly' ? `Runs every hour at :${scheduleTime().slice(-2)}.` : `Runs ${read(cadence)==='weekdays' ? 'Monday–Friday' : 'every day'} at ${read(time)} on this Mac.`}</Text>}</Stack>
       <Stack gap="xs"><Button variant="ghost" icon={read(advanced) ? 'collapse':'expand'} onPress={()=>set(advanced,!read(advanced))}>Interpreter and tags</Button>
       {!read(advanced) && <Text muted size="sm">{[read(python),labelFor(projects,read(draftProject)),labelFor(bots,read(draftBot))].filter(Boolean).join(' · ')}</Text>}
       {read(advanced) && <Stack><Input label="Python interpreter" value={read(python)} onChange={v => set(python,v)}/>
       <Select label="Project tag" value={read(draftProject) || noTag} options={[{value:noTag,label:'No project'},...projects.slice(1)]} onChange={id=>set(draftProject,id===noTag ? '' : id)}/>
       <Select label="Bot tag" value={read(draftBot) || noTag} options={[{value:noTag,label:'No bot'},...bots.slice(1)]} onChange={id=>set(draftBot,id===noTag ? '' : id)}/>
       </Stack>}</Stack>
-      {!!batch.length && <Stack><Text>All files below use the repeat and time above. Leave an override blank to use the shared interpreter.</Text>
+      {!!batch.length && <Stack><Text>All files below use the schedule above. Leave an override blank to use the shared interpreter.</Text>
         {batch.map(item => <Card key={item.script} title={item.script}>
           <Input label="Interpreter override" disabled={locked} placeholder={read(python)} value={item.interpreter}
             onChange={v => set(drafts,read(drafts).map(d => d.script===item.script ? {...d,interpreter:v} : d))}/>

@@ -2,7 +2,7 @@
 import {parseArgs} from 'node:util'
 import {list,save} from './worker.mjs'
 
-const usage = 'node src/agent.mjs list|create [--project-id ID] [--bot-id ID]\nFor create, add --script PATH --python PATH --cadence hourly|daily|weekdays --time HH:MM.'
+const usage = 'node src/agent.mjs list|create [--project-id ID] [--bot-id ID]\nFor create, add --script PATH --python PATH --cadence hourly|daily|weekdays|custom --time HH:MM|"CRON".'
 try {
   const [command,...args] = process.argv.slice(2)
   const keys = command === 'create' ? ['project-id','bot-id','script','python','cadence','time'] : ['project-id','bot-id']

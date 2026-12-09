@@ -5,6 +5,7 @@ import { constants } from 'node:fs'
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { cronIntervals, parseCron } from './cron.mjs'
 import { scopeContext, scopeTags } from './scope.mjs'
 
 const exec = promisify(execFile)
@@ -66,6 +67,7 @@ async function history({id}) {
 }
 
 export function calendar(cadence, time) {
+  if (cadence === 'custom') return cronIntervals(time)
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('Enter a time as HH:MM (24-hour clock).')
   const [Hour, Minute] = time.split(':').map(Number)
   if (cadence === 'hourly') return { Minute }
@@ -106,8 +108,9 @@ export async function list(scope = {}) {
       const running = /^\s*state = running$/m.test(text)
       const exit = text.match(/^\s*last exit code = (\d+)/m)?.[1]
       const signal = text.match(/^\s*last terminating signal = (.+)/m)?.[1]
-      const cadence = Array.isArray(spec) ? 'weekdays' : clock.Hour === undefined ? 'hourly' : 'daily'
-      const time = [clock.Hour ?? 0, clock.Minute].map(n => String(n).padStart(2, '0')).join(':')
+      const cron = typeof tags.cron === 'string' ? tags.cron : ''
+      const cadence = cron ? 'custom' : Array.isArray(spec) ? 'weekdays' : clock?.Hour === undefined ? 'hourly' : 'daily'
+      const time = cron || [clock?.Hour ?? 0, clock?.Minute ?? 0].map(n => String(n).padStart(2, '0')).join(':')
       const args = job.ProgramArguments
       const recorded = args[0] === '/bin/sh' && args[3] === 'scheduled-scripts'
       const [python, script] = recorded ? args.slice(5) : args
@@ -131,7 +134,8 @@ export async function save(input) {
     if (existing.result === 'Running') throw Error('Wait until this run finishes before editing.')
   } else id = randomUUID()
   const interval = calendar(cadence, time)
-  const tags = scopeTags(input,existing)
+  const cron = cadence === 'custom' ? parseCron(time).expression : ''
+  const tags = {...scopeTags(input,existing),...(cron ? {cron} : {})}
   for (const path of [script, python]) {
     if (!isAbsolute(path) || /[\x00-\x1f]/.test(path) || !(await stat(path)).isFile()) throw Error('Choose absolute paths to existing files.')
   }

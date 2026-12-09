@@ -19,12 +19,25 @@ Review Orca’s approval prompt. The trusted worker runs under your macOS accoun
 ## Create a schedule
 
 1. Open **Schedules → New schedule**. Browse for a `.py` file or paste its absolute path.
-2. Choose **Every day**, **Weekdays**, or **Every hour**. For hourly jobs, enter the **minute past the hour**: `15` means 09:15, 10:15, and so on. Times use your Mac’s local clock.
+2. Choose **Every day**, **Weekdays**, **Every hour**, or **Custom cron**. For hourly jobs, enter the **minute past the hour**: `15` means 09:15, 10:15, and so on. Times use your Mac’s local clock.
 3. Check **Interpreter and tags**. For a script with dependencies, select its environment by entering the full path to its `bin/python`. Click **Save schedule**.
 
 ![Illustrated schedule form for a daily script at 09:00 with interpreter and tags summarized](assets/setup.png)
 
 Use **Bulk add** to select several files, share one schedule and override interpreters individually. Nothing runs until you enable the batch. If registration fails for some files, only those files remain in the form for retry.
+
+### Custom cron
+
+Choose **Custom cron** to type a five-field expression: minute, hour, day of month, month, weekday. The form explains the expression in words before you save it.
+
+```text
+*/15 9-17 * * 1-5   every 15 minutes, 09:00–17:59, Monday to Friday
+0 3 1 * *           03:00 on the first of every month
+0 9 * * mon,wed,fri 09:00 on Monday, Wednesday and Friday
+@daily              the same as 0 0 * * *
+```
+
+Steps (`*/15`), ranges (`9-17`), lists (`1,15`), month and weekday names (`jan`, `mon`), `7` for Sunday, and `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly` are accepted. When both day of month and weekday are restricted, either one matching starts the job, as in cron. Seconds are not supported. `launchd` needs one trigger per matching minute, so an expression that would need more than 1,000 triggers (such as every minute from 09:00 to 17:59 on weekdays) is refused with the count.
 
 ## Find and manage scripts
 
@@ -47,6 +60,9 @@ From a local checkout with Node.js, use the same scheduling logic as the sidebar
 ```sh
 node src/agent.mjs create --script /absolute/task.py --python /absolute/venv/bin/python \
   --cadence weekdays --time 09:00 --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
+
+node src/agent.mjs create --script /absolute/task.py --python /usr/bin/python3 \
+  --cadence custom --time "*/15 9-17 * * 1-5"
 
 node src/agent.mjs list --project-id "$PROJECT_ID" --bot-id "$BOT_ID"
 ```
